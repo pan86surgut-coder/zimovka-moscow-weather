@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101a2b">
+<title>Зимовка · Погода Москвы и области</title>
+<link rel="preconnect" href="https://api.open-meteo.com">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--bg:#0b1220;--panel:#121e31;--panel2:#18263c;--line:#263852;--text:#edf4ff;--muted:#91a5bf;--blue:#68b8ff;--cyan:#5de0d1;--orange:#ffbd69;--red:#ff747d}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{padding:18px max(16px,calc((100vw - 1400px)/2));background:linear-gradient(120deg,#142743,#101a2b);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:12px}.logo{width:42px;height:42px;border-radius:13px;background:linear-gradient(145deg,#68b8ff,#4779dc);display:grid;place-items:center;font-size:23px}
+h1{font-size:21px;margin:0}header p{margin:4px 0 0;color:var(--muted);font-size:13px}
+main{max-width:1400px;margin:auto;padding:16px;display:grid;gap:14px}
+.toolbar,.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px}
+.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+select,button{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit}
+button{cursor:pointer}button.primary{background:#24558b;border-color:#3979b9}button:active{transform:scale(.98)}
+.status{color:var(--muted);font-size:12px;margin-left:auto}
+.layout{display:grid;grid-template-columns:minmax(260px,350px) 1fr;gap:14px}
+.left{display:grid;gap:14px;align-content:start}.map{height:310px;border-radius:12px;overflow:hidden;border:1px solid var(--line)}#map{height:100%;background:#17263a}
+.locations{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:10px}
+.loc{padding:9px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);text-align:left;font-size:12px}.loc.active{border-color:var(--blue);background:#203a59}
+.monthhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}.monthhead strong{font-size:15px}
+.calendar{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.dow,.day{font-size:11px;text-align:center;color:var(--muted);padding:6px 0}.day{border:1px solid transparent;border-radius:8px;color:var(--text);min-height:36px;background:var(--panel2);cursor:pointer}.day.dim{opacity:.3}.day.selected{border-color:var(--blue);background:#24466a}.day.today{box-shadow:inset 0 -2px var(--cyan)}
+.hero{display:grid;grid-template-columns:1.2fr repeat(3,1fr);gap:10px}.metric{background:var(--panel2);padding:13px;border-radius:12px;min-width:0}.metric small{color:var(--muted);display:block}.big{font-size:27px;font-weight:650;margin-top:3px}.sub{font-size:12px;color:var(--muted)}
+.panel h2{font-size:15px;margin:0 0 12px}.chartwrap{height:220px;position:relative}.charts{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.tablewrap{overflow:auto;max-height:380px}table{width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap}th,td{padding:8px 9px;border-bottom:1px solid var(--line);text-align:right}th{position:sticky;top:0;background:var(--panel2);color:var(--muted)}td:first-child,th:first-child{text-align:left}
+.note{font-size:12px;color:var(--muted);line-height:1.55}.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--muted)}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
+.alerts{display:flex;gap:8px;flex-wrap:wrap}.alert{font-size:12px;padding:7px 10px;border-radius:20px;background:#25344a;border:1px solid var(--line)}.alert.warn{color:#ffd39b;border-color:#765b36;background:#382c20}.alert.danger{color:#ffb1b5;border-color:#75404a;background:#3a232b}
+footer{max-width:1400px;margin:0 auto;padding:0 16px 25px;color:var(--muted);font-size:11px}
+@media(max-width:850px){.layout{grid-template-columns:1fr}.left{grid-template-columns:1fr 1fr}.left .mapbox{grid-column:1/-1}.hero{grid-template-columns:repeat(2,1fr)}.charts{grid-template-columns:1fr}}
+@media(max-width:520px){main{padding:10px}.left{grid-template-columns:1fr}.hero{grid-template-columns:repeat(2,1fr)}h1{font-size:18px}.map{height:260px}.toolbar>*{flex:1}.status{width:100%;margin:0}}
+</style>
+</head>
+<body>
+<header><div class="brand"><div class="logo">❄</div><div><h1>Зимовка · Москва и Московская область</h1><p>Почасовая погода · карта · календарь · погодные риски</p></div></div></header>
+<main>
+ <div class="toolbar">
+  <label>Период <select id="period"><option value="2026-12-18">18.12.2026 — 28.02.2027</option></select></label>
+  <label>Единицы ветра <select id="windunit"><option value="kmh">км/ч</option><option value="ms">м/с</option></select></label>
+  <button class="primary" id="refresh">↻ Обновить данные</button>
+  <span class="status" id="status">Выбери населённый пункт и день</span>
+ </div>
+ <div class="layout">
+  <aside class="left">
+   <section class="panel mapbox"><h2>Карта районов и точек наблюдения</h2><div class="map"><div id="map"></div></div><div class="note">Выбери точку на карте или в списке. Данные относятся к координатам населённого пункта, а не ко всей площади района.</div><div class="locations" id="locations"></div></section>
+   <section class="panel"><div class="monthhead"><button id="prev">‹</button><strong id="monthtitle">Декабрь 2026</strong><button id="next">›</button></div><div class="calendar" id="calendar"></div><div class="note" style="margin-top:8px">Доступные даты: 18 декабря 2026 — 28 февраля 2027. Нажми на число, чтобы открыть почасовую сводку.</div></section>
+  </aside>
+  <section style="display:grid;gap:14px;align-content:start">
+   <div class="hero">
+    <div class="metric"><small id="place">Москва</small><div class="big" id="temp">—°</div><div class="sub" id="condition">Погодные данные загружаются</div></div>
+    <div class="metric"><small>Ощущается как</small><div class="big" id="feels">—°</div><div class="sub">с учётом ветра и влажности</div></div>
+    <div class="metric"><small>Ветер</small><div class="big" id="wind">—</div><div class="sub" id="winddir">направление —</div></div>
+    <div class="metric"><small>Осадки</small><div class="big" id="rain">—</div><div class="sub" id="humidity">влажность —</div></div>
+   </div>
+   <div class="panel"><h2 id="daytitle">Почасовая динамика</h2><div class="alerts" id="alerts"><span class="alert">Ожидание данных…</span></div><div class="legend" style="margin-top:10px"><span><i class="dot" style="background:#68b8ff"></i>Температура</span><span><i class="dot" style="background:#ffbd69"></i>Ощущаемая</span><span><i class="dot" style="background:#5de0d1"></i>Осадки</span></div></div>
+   <div class="charts">
+    <div class="panel"><h2>Температура и ощущаемая температура, °C</h2><div class="chartwrap"><canvas id="tempChart"></canvas></div></div>
+    <div class="panel"><h2>Ветер и порывы, км/ч</h2><div class="chartwrap"><canvas id="windChart"></canvas></div></div>
+    <div class="panel"><h2>Осадки, мм/ч</h2><div class="chartwrap"><canvas id="precipChart"></canvas></div></div>
+    <div class="panel"><h2>Давление и влажность</h2><div class="chartwrap"><canvas id="pressureChart"></canvas></div></div>
+   </div>
+   <div class="panel"><h2>Почасовая таблица</h2><div class="tablewrap"><table><thead><tr><th>Время</th><th>°C</th><th>Ощущ., °C</th><th>Ветер</th><th>Порывы</th><th>Направление</th><th>Осадки</th><th>Влажн.</th><th>Давление</th><th>Облачность</th></tr></thead><tbody id="hours"><tr><td colspan="10">Загрузка…</td></tr></tbody></table></div></div>
+   <div class="panel"><h2>Как читать достоверность данных</h2><div class="note"><b>Прогноз:</b> модельные значения доступны примерно на 16 дней вперёд и регулярно обновляются. <b>Прошедшие часы:</b> модельные данные из погодного API; это не обязательно прямые наблюдения метеостанции. <b>Дальние даты:</b> точного почасового прогноза ещё нет; сайт честно покажет это вместо выдуманных цифр. Для планирования зимовки проверяй прогноз повторно за 3–5 дней и за сутки.</div></div>
+  </section>
+ </div>
+</main>
+<footer>Источник погодных данных: Open-Meteo. Карта: OpenStreetMap. Время: Москва (Europe/Moscow). Данные предназначены для планирования; при опасной погоде сверяйся с официальными предупреждениями МЧС и Росгидромета.</footer>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script>
+const places=[
+{name:"Москва",lat:55.7558,lon:37.6173,kind:"город"},
+{name:"Зеленоград",lat:55.9919,lon:37.2144,kind:"запад"},
+{name:"Клин",lat:56.3317,lon:36.7281,kind:"северо-запад"},
+{name:"Дмитров",lat:56.347,lon:37.520,kind:"север"},
+{name:"Сергиев Посад",lat:56.3153,lon:38.1356,kind:"северо-восток"},
+{name:"Шатура",lat:55.5777,lon:39.5444,kind:"восток"},
+{name:"Коломна",lat:55.0794,lon:38.7783,kind:"юго-восток"},
+{name:"Серпухов",lat:54.9158,lon:37.4111,kind:"юг"},
+{name:"Можайск",lat:55.5067,lon:36.0272,kind:"запад"},
+{name:"Волоколамск",lat:56.0336,lon:35.9694,kind:"северо-запад"},
+{name:"Кашира",lat:54.8337,lon:38.1506,kind:"юго-восток"},
+{name:"Орехово-Зуево",lat:55.8067,lon:38.9618,kind:"восток"}
+];
+const START=new Date(2026,11,18),END=new Date(2027,1,28);let selected=places[0],selectedDate=new Date(2026,11,23),charts={},windUnit="kmh",map,markers=[];
+const $=id=>document.getElementById(id), pad=n=>String(n).padStart(2,"0"), iso=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const fmt=(v,d=0)=>v==null?"—":Number(v).toFixed(d);
+function validDate(d){return d>=START&&d<=END}
+function dayName(d){return d.toLocaleDateString("ru-RU",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}
+function renderCalendar(){
+ const y=selectedDate.getFullYear(),m=selectedDate.getMonth();$("monthtitle").textContent=new Date(y,m,1).toLocaleDateString("ru-RU",{month:"long",year:"numeric"});
+ const first=new Date(y,m,1),offset=(first.getDay()+6)%7,days=new Date(y,m+1,0).getDate();let s=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"].map(x=>`<div class="dow">${x}</div>`).join("");
+ for(let i=0;i<offset;i++)s+=`<div class="day dim"></div>`;
+ for(let n=1;n<=days;n++){let d=new Date(y,m,n),ok=validDate(d);s+=`<button class="day ${ok?"":"dim"} ${iso(d)===iso(selectedDate)?"selected":""}" ${ok?`data-day="${iso(d)}"`:"disabled"}>${n}</button>`}
+ $("calendar").innerHTML=s;$("calendar").querySelectorAll("[data-day]").forEach(b=>b.onclick=()=>{selectedDate=new Date(b.dataset.day+"T12:00:00");renderCalendar();loadWeather()});
+ $("prev").disabled=y===2026&&m===11;$("next").disabled=y===2027&&m===1;
+}
+function renderLocations(){
+ $("locations").innerHTML=places.map((p,i)=>`<button class="loc ${p===selected?"active":""}" data-i="${i}">${p.name}<br><span style="color:var(--muted)">${p.kind}</span></button>`).join("");
+ $("locations").querySelectorAll("[data-i]").forEach(b=>b.onclick=()=>choosePlace(places[+b.dataset.i]));
+}
+function choosePlace(p){selected=p;renderLocations();if(map)map.setView([p.lat,p.lon],8);loadWeather()}
+function initMap(){
+ if(!window.L){$("map").innerHTML="<div style='padding:20px'>Карта недоступна без интернета. Используй список точек.</div>";return}
+ map=L.map("map").setView([55.65,37.55],7);
+ L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:"© OpenStreetMap"}).addTo(map);
+ places.forEach((p,i)=>{let mk=L.marker([p.lat,p.lon]).addTo(map).bindTooltip(p.name);mk.on("click",()=>choosePlace(p));markers.push(mk)});
+}
+function direction(deg){if(deg==null)return"—";return ["С","СВ","В","ЮВ","Ю","ЮЗ","З","СЗ"][Math.round(deg/45)%8]}
+function weatherText(code){if(code==null)return"Нет описания";if(code===0)return"Ясно";if([1,2,3].includes(code))return"Переменная облачность";if([45,48].includes(code))return"Туман";if([51,53,55,56,57].includes(code))return"Морось";if([61,63,65,66,67].includes(code))return"Дождь / ледяной дождь";if([71,73,75,77,85,86].includes(code))return"Снег";if([80,81,82].includes(code))return"Ливень";if([95,96,99].includes(code))return"Гроза";return"Переменная погода"}
+async function getData(){
+ const q=new URLSearchParams({latitude:selected.lat,longitude:selected.lon,timezone:"Europe/Moscow",past_days:"5",forecast_days:"16",wind_speed_unit:windUnit,precipitation_unit:"mm",hourly:"temperature_2m,apparent_temperature,relative_humidity_2m,dew_point_2m,precipitation,rain,snowfall,weather_code,pressure_msl,cloud_cover,visibility,wind_speed_10m,wind_direction_10m,wind_gusts_10m"});
+ const r=await fetch("https://api.open-meteo.com/v1/forecast?"+q);if(!r.ok)throw Error("Погодный сервис ответил "+r.status);return r.json();
+}
+function chart(id,label,data,color,second=null,secondLabel="",secondColor=""){
+ if(charts[id])charts[id].destroy();let ctx=$(id).getContext("2d");charts[id]=new Chart(ctx,{type:"line",data:{labels:data.labels,datasets:[{label,data:data.a,borderColor:color,backgroundColor:color+"22",fill:true,tension:.25,pointRadius:1,borderWidth:2},...(second?[{label:secondLabel,data:second,borderColor:secondColor,backgroundColor:"transparent",tension:.25,pointRadius:0,borderWidth:2}]:[])]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:"index",intersect:false},plugins:{legend:{labels:{color:"#b9c9dc",boxWidth:12,font:{size:10}}}},scales:{x:{ticks:{color:"#91a5bf",maxTicksLimit:8},grid:{color:"#263852"}},y:{ticks:{color:"#91a5bf"},grid:{color:"#263852"}}}}});
+}
+function showNoData(message){
+ $("status").textContent=message;$("temp").textContent="—";$("condition").textContent="Нет достоверного почасового прогноза";["feels","wind","winddir","rain","humidity"].forEach(id=>$(id).textContent="—");$("alerts").innerHTML='<span class="alert warn">Данные пока недоступны на этот срок</span>';$("hours").innerHTML=`<tr><td colspan="10">${message}. Обнови страницу ближе к выбранной дате.</td></tr>`;
+ Object.keys(charts).forEach(k=>{charts[k].destroy();delete charts[k]});
+}
+async function loadWeather(){
+ $("status").textContent="Загружаю почасовые данные…";$("place").textContent=selected.name;$("daytitle").textContent=dayName(selectedDate)+" · почасовой прогноз / архив";
+ try{
+  let data=await getData(),h=data.hourly,day=iso(selectedDate),idx=[];
+  h.time.forEach((t,i)=>{if(t.slice(0,10)===day)idx.push(i)});
+  if(!idx.length){showNoData("На "+day+" модель ещё не публикует почасовые данные");return}
+  let first=idx[0],last=idx[idx.length-1],get=k=>idx.map(i=>h[k]?.[i]??null),labels=idx.map(i=>h.time[i].slice(11,16));
+  const now=new Date(),dateMid=new Date(day+"T12:00:00"),isPast=dateMid<new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  $("status").textContent=(isPast?"Прошедшие часы · модельные данные":"Прогноз модели")+" · обновляется при запросе";
+  let t=get("temperature_2m"),feel=get("apparent_temperature"),w=get("wind_speed_10m"),gust=get("wind_gusts_10m"),pr=get("precipitation"),hum=get("relative_humidity_2m"),pres=get("pressure_msl"),cloud=get("cloud_cover"),wd=get("wind_direction_10m");
+  let noon=idx.find(i=>h.time[i].slice(11,13)==="12")??idx[0];
+  $("temp").textContent=fmt(h.temperature_2m[noon],1)+"°";$("condition").textContent=weatherText(h.weather_code[noon]);
+  $("feels").textContent=fmt(h.apparent_temperature[noon],1)+"°";$("wind").textContent=fmt(h.wind_speed_10m[noon],1)+(windUnit==="ms"?" м/с":" км/ч");$("winddir").textContent=direction(h.wind_direction_10m[noon])+" · порывы "+fmt(h.wind_gusts_10m[noon],1);
+  $("rain").textContent=fmt(h.precipitation[noon],1)+" мм/ч";$("humidity").textContent="влажность "+fmt(h.relative_humidity_2m[noon])+"%";
+  let min=Math.min(...t.filter(x=>x!=null)),max=Math.max(...t.filter(x=>x!=null)),maxG=Math.max(...gust.filter(x=>x!=null)),sum=pr.reduce((a,b)=>a+(b||0),0),alerts=[];
+  if(min<=-20)alerts.push(["Опасный мороз: ниже −20°C","danger"]);else if(min<=-10)alerts.push(["Сильный мороз: ниже −10°C","warn"]);
+  if(maxG>=60)alerts.push(["Очень сильные порывы ветра","danger"]);else if(maxG>=40)alerts.push(["Порывы ветра от 40 км/ч","warn"]);
+  if(sum>=10)alerts.push(["Значительные осадки за сутки","warn"]);
+  if(t.some((v,i)=>v!==null&&v>=-1&&v<=2&&(pr[i]||0)>0))alerts.push(["Возможны мокрый снег / гололёд","warn"]);
+  if(!alerts.length)alerts.push(["По выбранным порогам экстремальные условия не выявлены",""]);
+  $("alerts").innerHTML=alerts.map(a=>`<span class="alert ${a[1]}">${a[0]}</span>`).join("")+`<span class="alert">Суточный диапазон ${fmt(min,1)}…${fmt(max,1)}°C</span><span class="alert">Осадки ${fmt(sum,1)} мм</span>`;
+  chart("tempChart","Температура", {labels,a:t}, "#68b8ff",feel,"Ощущаемая","#ffbd69");
+  chart("windChart","Ветер", {labels,a:w}, "#5de0d1",gust,"Порывы","#ffbd69");
+  chart("precipChart","Осадки", {labels,a:pr}, "#68b8ff");
+  chart("pressureChart","Давление", {labels,a:pres}, "#b9a2ff",hum,"Влажность","#5de0d1");
+  $("hours").innerHTML=idx.map((i,n)=>`<tr><td>${labels[n]}</td><td>${fmt(t[n],1)}</td><td>${fmt(feel[n],1)}</td><td>${fmt(w[n],1)} ${windUnit==="ms"?"м/с":"км/ч"}</td><td>${fmt(gust[n],1)}</td><td>${direction(wd[n])} (${fmt(wd[n])}°)</td><td>${fmt(pr[n],1)}</td><td>${fmt(hum[n])}%</td><td>${fmt(pres[n])}</td><td>${fmt(cloud[n])}%</td></tr>`).join("");
+ }catch(e){showNoData("Ошибка загрузки: "+e.message+" Проверь подключение к интернету")}
+}
+$("prev").onclick=()=>{let d=new Date(selectedDate.getFullYear(),selectedDate.getMonth()-1,1);if(d>=new Date(2026,11,1)){selectedDate=new Date(d.getFullYear(),d.getMonth(),Math.max(18,selectedDate.getDate()));renderCalendar();loadWeather()}};
+$("next").onclick=()=>{let d=new Date(selectedDate.getFullYear(),selectedDate.getMonth()+1,1);if(d<=new Date(2027,1,1)){selectedDate=new Date(d.getFullYear(),d.getMonth(),Math.min(28,selectedDate.getDate()));renderCalendar();loadWeather()}};
+$("refresh").onclick=loadWeather;$("windunit").onchange=e=>{windUnit=e.target.value;loadWeather()};
+renderLocations();renderCalendar();initMap();loadWeather();
+</script>
+</body></html>
